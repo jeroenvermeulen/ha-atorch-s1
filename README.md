@@ -2,7 +2,7 @@
 
 ![Atorch logo](custom_components/atorch_s1/brand/logo.png)
 
-Local control and energy monitoring for the **Bluetooth** version of the Atorch S1
+Local control and energy monitoring for the **Bluetooth** version of the Atorch S1 / S1BP / S1B / S1BWP
 metering socket. No cloud, no app and no extra hardware beyond a Bluetooth adapter
 (an ESPHome Bluetooth proxy with active connections should also work, but is untested).
 
