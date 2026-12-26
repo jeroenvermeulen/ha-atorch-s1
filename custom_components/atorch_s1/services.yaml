@@ -1,0 +1,19 @@
+send_command:
+  fields:
+    command:
+      selector:
+        select:
+          options:
+            - { value: "17", label: "Plus" }
+            - { value: "18", label: "Minus" }
+            - { value: "49", label: "Setup (M)" }
+            - { value: "50", label: "Enter (OK)" }
+    data:
+      example: "ff551101320000000000"
+      selector:
+        text:
+    characteristic:
+      default: ffe1
+      selector:
+        select:
+          options: [ffe1, ffe2]

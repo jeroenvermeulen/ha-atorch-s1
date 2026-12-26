@@ -1,0 +1,48 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "confirm": {
+        "description": "Do you want to set up {name}?"
+      },
+      "user": {
+        "description": "Choose the socket to add.",
+        "data": {
+          "address": "Socket"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This socket is already set up.",
+      "already_in_progress": "Setup of this socket is already in progress.",
+      "no_devices_found": "No Atorch S1 Bluetooth socket found. Close the phone app and move the socket closer."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "runtime": {
+        "name": "Runtime"
+      }
+    }
+  },
+  "services": {
+    "send_command": {
+      "name": "Send command",
+      "description": "Sends a command to the socket and returns its answer. For finding out how on/off works.",
+      "fields": {
+        "command": {
+          "name": "Command",
+          "description": "Documented command number: 17 = plus, 18 = minus, 49 = setup, 50 = enter."
+        },
+        "data": {
+          "name": "Raw data",
+          "description": "Hexadecimal bytes to send exactly as given, instead of a command number."
+        },
+        "characteristic": {
+          "name": "Characteristic",
+          "description": "Bluetooth characteristic to write to."
+        }
+      }
+    }
+  }
+}

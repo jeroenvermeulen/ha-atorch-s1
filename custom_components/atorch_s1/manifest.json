@@ -1,0 +1,33 @@
+{
+  "domain": "atorch_s1",
+  "name": "Atorch S1 Bluetooth Socket",
+  "bluetooth": [
+    {
+      "local_name": "S1B*",
+      "connectable": true
+    }
+  ],
+  "categories": [
+    "plugs_switches",
+    "energy.meters_monitoring"
+  ],
+  "codeowners": [
+    "@YOUR_GITHUB_USERNAME"
+  ],
+  "config_flow": true,
+  "connectivity": [
+    "bluetooth"
+  ],
+  "dependencies": [
+    "bluetooth_adapters"
+  ],
+  "documentation": "https://github.com/YOUR_GITHUB_USERNAME/ha-atorch-s1",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/YOUR_GITHUB_USERNAME/ha-atorch-s1/issues",
+  "loggers": [
+    "custom_components.atorch_s1"
+  ],
+  "requirements": [],
+  "version": "0.4.0"
+}

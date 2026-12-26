@@ -1,0 +1,86 @@
+# Atorch S1 Bluetooth Socket for Home Assistant
+
+![Atorch logo](custom_components/atorch_s1/brand/logo.png)
+
+Local control and energy monitoring for the **Bluetooth** version of the Atorch S1
+metering socket. No cloud, no app and no extra hardware beyond a Bluetooth adapter
+(an ESPHome Bluetooth proxy with active connections should also work, but is untested).
+
+## Supported devices
+
+| Bluetooth name | Status |
+| --- | --- |
+| `S1BP_BLE` | Developed on this model |
+| Other names starting with `S1B` | Discovered, but untested. Please report your results |
+
+The Wi-Fi (Tuya) versions of the S1 are not supported.
+
+## What you get
+
+- A switch for the output
+- Voltage, current, power, energy, frequency, power factor and internal temperature,
+  updated every second
+- Runtime (disabled by default)
+
+## Installation
+
+1. In Home Assistant 2026.11 or newer, go to **Settings > Marketplace**, choose
+   **Add from link** and enter the address of this repository. On older versions, add
+   it to HACS as a custom repository of type **Integration**.
+2. Install **Atorch S1 Bluetooth Socket** and restart Home Assistant.
+3. Close the E_test phone app: the socket seems to accept one connection at a time.
+4. The socket appears as discovered under **Settings > Devices & services**.
+
+To install by hand, copy `custom_components/atorch_s1` to your `custom_components`
+folder and restart. To remove the integration, delete its entry under **Devices &
+services**, uninstall it in the Marketplace and restart.
+
+## Good to know
+
+> [!WARNING]
+> The switch state is derived from the measured power. If the connected device draws
+> nothing, the switch shows "off" even when the output is live. Never use it to decide
+> whether a socket is safe to touch.
+
+- The socket only has a *toggle* command. The integration checks the readings before
+  and after each toggle, and reports an error if it cannot confirm the result.
+- Nothing is sent while the readings are paused, for example while the settings menu
+  is open on the socket.
+- Timer pages on the socket can switch the output by themselves when it is in AUTO.
+
+## The send_command action
+
+`atorch_s1.send_command` sends a raw command and returns the answer. It exists to
+investigate other models. Some commands change settings or reset the energy counter.
+
+## Protocol notes
+
+The socket uses the known Atorch protocol on service `FFE0`, characteristic `FFE1`,
+as an AC meter (device type `01`). Findings on the `S1BP_BLE`:
+
+| Frame | Effect |
+| --- | --- |
+| `ff551101330000000001` (short press +) | Toggles the output, also in standby |
+| `ff551101340000000002` (short press -) | Toggles the output, also in standby |
+| `ff551101320000000000` (enter) | Next page |
+| `ff551101310000000007` (setup) | M button |
+| `ff551101110000000067`, `ff551101120000000060` | Only wake the screen |
+
+The energy counter counts in steps of 10 Wh. Reports end in a checksum that does not
+follow the usual Atorch algorithm, so reports are checked for plausible values instead.
+If you know the algorithm, please open an issue.
+
+## Problems
+
+Open an issue and attach the diagnostics file (**Devices & services > Atorch S1 >
+menu > Download diagnostics**).
+
+## Credits
+
+Protocol documentation by [NiceLabs/atorch-console](https://github.com/NiceLabs/atorch-console)
+and [syssi/esphome-atorch-dl24](https://github.com/syssi/esphome-atorch-dl24).
+Developed with help from Claude, an AI assistant.
+
+This project is not affiliated with or endorsed by Atorch. The Atorch name and logo
+belong to their owner. Code is released under the [MIT license](LICENSE); the logo is
+not covered by it.
