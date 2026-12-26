@@ -12,7 +12,7 @@
     "energy.meters_monitoring"
   ],
   "codeowners": [
-    "@YOUR_GITHUB_USERNAME"
+    "@jeroenvermeulen"
   ],
   "config_flow": true,
   "connectivity": [
@@ -21,10 +21,10 @@
   "dependencies": [
     "bluetooth_adapters"
   ],
-  "documentation": "https://github.com/YOUR_GITHUB_USERNAME/ha-atorch-s1",
+  "documentation": "https://github.com/jeroenvermeulen/ha-atorch-s1",
   "integration_type": "device",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/YOUR_GITHUB_USERNAME/ha-atorch-s1/issues",
+  "issue_tracker": "https://github.com/jeroenvermeulen/ha-atorch-s1/issues",
   "loggers": [
     "custom_components.atorch_s1"
   ],
