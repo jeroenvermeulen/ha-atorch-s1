@@ -37,6 +37,7 @@ from .const import (
 from .protocol import (
     EnergyGuard,
     FrameAssembler,
+    OutputTracker,
     Reading,
     build_command,
     checksum_ok,
@@ -71,6 +72,8 @@ class AtorchCoordinator(DataUpdateCoordinator[Reading]):
         self.commands: deque[dict[str, Any]] = deque(maxlen=30)
         self._assembler = FrameAssembler()
         self._energy_guard = EnergyGuard()
+        self.output = OutputTracker()
+        self._switching = False
         self._last_report = 0.0
         self._client: BleakClient | None = None
         self._command_lock = asyncio.Lock()
@@ -179,6 +182,7 @@ class AtorchCoordinator(DataUpdateCoordinator[Reading]):
                 return True
         if reports < 2:
             # Without reports, another toggle could undo the first one.
+            self.output.state = None
             raise HomeAssistantError(
                 "Command sent, but the Atorch S1 stopped reporting. Check the socket"
             )
@@ -194,28 +198,63 @@ class AtorchCoordinator(DataUpdateCoordinator[Reading]):
                 raise HomeAssistantError(
                     "The Atorch S1 is not reporting. Close its settings menu and retry"
                 )
-            if reading.output_on is on:
+            state = self.output.state
+            if state is on:
                 return
-            if on:
-                # Without load, "off" may be wrong and the output already live. So
-                # toggle only once: repeating could switch it off or power-cycle it.
-                await self._async_write(build_command(CMD_TOGGLE))
-                if await self._async_confirm(True):
-                    return
+            if state is None and not on:
+                # No power: it may be off, or on without load. Toggling could switch
+                # it on, so do nothing.
                 raise HomeAssistantError(
-                    "Toggled the Atorch S1 once, but no power is measured, so its "
-                    "state is unknown. Check the socket: switching on again toggles "
-                    "it again"
+                    "The Atorch S1 measures no power, so it may be off or on without "
+                    "load. Not toggling, as that could switch it on. Check the socket"
                 )
-            for _ in range(OFF_ATTEMPTS):
-                await self._async_write(build_command(CMD_TOGGLE))
-                if await self._async_confirm(False):
-                    return
-                if not self.data.output_on:
-                    break  # no longer proven to be on, so do not toggle again
+            self._switching = True
+            try:
+                if on:
+                    await self._async_switch_on(was_off=state is False)
+                else:
+                    await self._async_switch_off(proven=reading.output_on)
+            finally:
+                self._switching = False
+                self.async_update_listeners()
+
+    async def _async_switch_on(self, was_off: bool) -> None:
+        # Without load, "off" may be wrong and the output already live. So toggle
+        # only once: repeating could switch it off or power-cycle it.
+        await self._async_write(build_command(CMD_TOGGLE))
+        if await self._async_confirm(True) or self.data.output_on:
+            self.output.state = True
+        elif was_off:
+            # It was known to be off, so one toggle switched it on without load.
+            self.output.state = True
+        else:
+            self.output.state = None
             raise HomeAssistantError(
-                "Could not confirm that the Atorch S1 is off. Check the socket"
+                "Toggled the Atorch S1 once, but no power is measured, so its "
+                "state is unknown. Check the socket: switching on again toggles "
+                "it again"
             )
+
+    async def _async_switch_off(self, proven: bool) -> None:
+        if not proven:
+            # Remembered to be on without load, so one toggle switches it off.
+            await self._async_write(build_command(CMD_TOGGLE))
+            if await self._async_confirm(False):
+                self.output.state = False
+                return
+            # Power appeared: it was off after all and is now on, so continue,
+            # but only toggle again while the power proves it.
+        for _ in range(OFF_ATTEMPTS if self.data.output_on else 0):
+            await self._async_write(build_command(CMD_TOGGLE))
+            if await self._async_confirm(False):
+                self.output.state = False
+                return
+            if not self.data.output_on:
+                break  # no longer proven to be on, so do not toggle again
+        self.output.state = True if self.data.output_on else None
+        raise HomeAssistantError(
+            "Could not confirm that the Atorch S1 is off. Check the socket"
+        )
 
     async def async_send(self, payload: bytes, characteristic: str) -> dict[str, Any]:
         """Write raw bytes and return what the socket sends in the next 3 seconds."""
@@ -226,6 +265,10 @@ class AtorchCoordinator(DataUpdateCoordinator[Reading]):
                 await asyncio.sleep(3)
             finally:
                 self._received = None
+                if self.data is None or not self.data.output_on:
+                    # The command may have toggled the output unseen.
+                    self.output.state = None
+                    self.async_update_listeners()
             result = {
                 "sent": payload.hex(),
                 "characteristic": characteristic,
@@ -252,5 +295,6 @@ class AtorchCoordinator(DataUpdateCoordinator[Reading]):
             )
             if reading is not None:
                 self._last_report = now
+                self.output.update(reading, self._switching)
                 self.async_set_updated_data(reading)
                 self._new_reading.set()

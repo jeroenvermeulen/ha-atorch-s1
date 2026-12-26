@@ -22,7 +22,7 @@ async def async_setup_entry(
 
 
 class AtorchSwitch(CoordinatorEntity[AtorchCoordinator], SwitchEntity):
-    """The output, with its state taken from the measured power."""
+    """The output; its state is remembered, as the socket does not report it."""
 
     _attr_has_entity_name = True
     _attr_name = None
@@ -36,8 +36,8 @@ class AtorchSwitch(CoordinatorEntity[AtorchCoordinator], SwitchEntity):
 
     @property
     def is_on(self) -> bool | None:
-        """Return whether the output is on."""
-        return self.coordinator.data.output_on if self.coordinator.data else None
+        """Return whether the output is on; None when it cannot be known."""
+        return self.coordinator.output.state if self.coordinator.data else None
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Switch the output on."""

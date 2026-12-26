@@ -26,13 +26,19 @@ Data is pushed, not polled. `__init__.py` starts `AtorchCoordinator.async_run()`
 
 ### Switching the output
 
-The socket only has a *toggle* command and does not report its output state. `Reading.output_on` infers it from measured current/power, so a live output without a load reads as "off". `AtorchCoordinator.async_set_output()` works around this, and its rules are there for safety:
+The socket only has a *toggle* command and does not report its output state (verified on the S1BP_BLE: no flag in the report, no reply to a toggle). `Reading.output_on` only means power is drawn. The switch shows `OutputTracker.state` (`protocol.py`), the remembered state:
+
+- Measured power sets `True`. When power stops without a toggle of ours, or the runtime goes back (the socket restarted), it becomes `None` (unknown). It starts as `None`.
+- `False`, and `True` without power, are only set by `async_set_output()` after its own toggles. `send_command` resets the state to `None` unless power is measured, as it may have toggled.
+
+`AtorchCoordinator.async_set_output()` works around the missing state, and its rules are there for safety:
 
 - It waits for a new report before sending anything. Reports stop while the socket's settings menu is open, and a toggle there would change a setting.
 - A toggle is confirmed by two matching reports in a row, because a stale report can arrive just after the command.
 - If reports stop after a toggle, it raises instead of retrying, since a second toggle could undo the first.
-- Switching on toggles only once. Without a load the output may already be live, so repeating could switch it off or power-cycle a slow-starting device.
-- Switching off retries (`OFF_ATTEMPTS`) only while measured power proves the output is still on.
+- Switching on toggles only once. Without a load the output may already be live, so repeating could switch it off or power-cycle a slow-starting device. Without power afterwards the result is "on" if the state was `False`, otherwise unknown and an error.
+- Switching off while the state is unknown sends nothing and raises, since a toggle could switch it on.
+- Switching off retries (`OFF_ATTEMPTS`) only while measured power proves the output is still on. If it is remembered as on without load, it toggles once; power appearing then proves it was off and the retry loop follows.
 - `_command_lock` serialises the switch and the `send_command` action.
 
 ### Protocol quirks

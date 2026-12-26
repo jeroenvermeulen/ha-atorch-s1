@@ -6,6 +6,7 @@ from homeassistant.config_entries import SOURCE_BLUETOOTH, ConfigEntryState
 from custom_components.atorch_s1.protocol import (
     EnergyGuard,
     FrameAssembler,
+    OutputTracker,
     checksum_ok,
     decode,
 )
@@ -44,6 +45,27 @@ def test_decode():
     assert decode(bytes(bad))  # plausible values, odd checksum
     bad[5] = 0xFF
     assert decode(bytes(bad)) is None
+
+
+def test_output_tracker():
+    on, off = decode(F[2]), decode(F[1])  # runtimes 0:56:08 and 49:37:20
+    t = OutputTracker()
+    t.update(off)
+    assert t.state is None  # no power: off, or on without load
+    t.update(on)
+    assert t.state is True
+    t.update(on)
+    t.update(off, switching=True)
+    assert t.state is True  # the coordinator decides after its own toggle
+    t.state = False
+    t.update(off)
+    assert t.state is False
+    t.update(on)
+    t.update(off)
+    assert t.state is None  # load stopped, or switched off on the socket
+    t.state = False
+    t.update(on.__class__(**{**on.__dict__, "current": 0, "power": 0}))
+    assert t.state is None  # runtime went back: the socket restarted
 
 
 @pytest.mark.parametrize("n", [1, 7, 20, 36])

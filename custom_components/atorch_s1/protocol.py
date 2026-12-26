@@ -28,7 +28,10 @@ class Reading:
 
     @property
     def output_on(self) -> bool:
-        """Return whether anything is drawing power, so the output is on."""
+        """Return whether anything draws power, which proves the output is on.
+
+        False does not prove it is off: a live output without load reads the same.
+        """
         return self.current > 0 or self.power > 0
 
     @property
@@ -115,6 +118,34 @@ class EnergyGuard:
         self._candidate = None
         self._count = 0
         return True
+
+
+class OutputTracker:
+    """Remember the state of the output, which the socket does not report.
+
+    Measured power proves that the output is on. Without power the output can be
+    off or on without load, so those states are only known from toggles that the
+    coordinator sent itself, and it sets them in `state`. None means unknown.
+    """
+
+    def __init__(self) -> None:
+        """Initialise with an unknown state."""
+        self.state: bool | None = None
+        self._last: Reading | None = None
+
+    def update(self, reading: Reading, switching: bool = False) -> None:
+        """Follow a new report; switching is True while the coordinator toggles."""
+        last, self._last = self._last, reading
+        if reading.output_on:
+            self.state = True
+        elif last is None:
+            return
+        elif reading.runtime < last.runtime:
+            # The socket restarted or its counter was reset: the relay may differ.
+            self.state = None
+        elif last.output_on and not switching:
+            # The load stopped, or the button or a timer switched the output off.
+            self.state = None
 
 
 class FrameAssembler:

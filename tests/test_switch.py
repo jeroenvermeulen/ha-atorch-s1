@@ -11,7 +11,7 @@ ON = bytes.fromhex(
     "ff5501010008b4000027000030000004b300000101f4022500170000251e0a000000005b"
 )
 OFF = bytes.fromhex(
-    "ff5501010008b2000000000000000004b300000101f40000001700001d180a00000000cb"
+    "ff5501010008b2000000000000000004b300000101f4000000170000251e0a00000000cb"
 )
 E_ = "switch.atorch_s1"
 
@@ -102,7 +102,7 @@ async def test_normal(hass, sim):
 async def test_physical_button(hass, sim):
     sim.on = False
     await asyncio.sleep(0.05)
-    assert hass.states.get(E_).state == "off"
+    assert hass.states.get(E_).state == "unknown"  # or did the load stop?
     await sim.do("on")
     assert sim.on and len(sim.sent) == 1
 
@@ -154,11 +154,50 @@ async def test_off_gives_up_while_power_is_drawn(hass, sim):
     assert len(sim.sent) == 3
 
 
-async def test_off_without_load_sends_nothing(hass, sim):
+async def test_off_when_unknown_sends_nothing(hass, sim):
     sim.load = False
     await asyncio.sleep(0.05)
+    assert hass.states.get(E_).state == "unknown"
+    with pytest.raises(HomeAssistantError, match="no power"):
+        await sim.do("off")
+    assert not sim.sent and sim.on
+
+
+async def _off_then_unload(hass, sim):
+    """Switch off with power as proof, then take the load away."""
     await sim.do("off")
-    assert not sim.sent
+    sim.load = False
+    await asyncio.sleep(0.05)
+    assert hass.states.get(E_).state == "off"
+
+
+async def test_remembered_without_load(hass, sim):
+    await _off_then_unload(hass, sim)
+    await sim.do("on")
+    assert sim.on and len(sim.sent) == 2
+    assert hass.states.get(E_).state == "on"  # live, though nothing draws power
+    await sim.do("on")
+    await sim.do("off")
+    assert not sim.on and len(sim.sent) == 3
+    assert hass.states.get(E_).state == "off"
+
+
+async def test_remembered_on_but_was_off(hass, sim):
+    await _off_then_unload(hass, sim)
+    await sim.do("on")
+    sim.on = False  # pressed on the socket, unseen without load
+    sim.load = True
+    await sim.do("off")  # its toggle brings power, so it toggles again
+    assert not sim.on and len(sim.sent) == 4
+    assert hass.states.get(E_).state == "off"
+
+
+async def test_send_command_forgets_state(hass, sim):
+    await _off_then_unload(hass, sim)
+    await hass.services.async_call(
+        "atorch_s1", "send_command", {"data": "ff551101330000000001"}, blocking=True
+    )
+    assert sim.on and hass.states.get(E_).state == "unknown"
 
 
 async def test_parallel(hass, sim):

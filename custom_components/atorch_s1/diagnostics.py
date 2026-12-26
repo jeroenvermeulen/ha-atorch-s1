@@ -19,6 +19,7 @@ async def async_get_config_entry_diagnostics(
         "connected_and_reading": c.last_update_success,
         "last_error": str(c.last_exception) if c.last_exception else None,
         "reading": asdict(c.data) if c.data else None,
+        "output_state": c.output.state,
         "services": c.services,
         "commands": list(c.commands),
         "frames": list(c.frames),

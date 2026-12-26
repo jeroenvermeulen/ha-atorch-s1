@@ -40,12 +40,16 @@ services**, uninstall it in the Marketplace and restart.
 ## Good to know
 
 > [!WARNING]
-> The switch state is derived from the measured power. If the connected device draws
-> nothing, the switch shows "off" even when the output is live. Never use it to decide
-> whether a socket is safe to touch.
+> The socket does not report whether its output is on, so the switch remembers it.
+> Measured power proves "on". "Off", and "on" without power drawn, come from the
+> integration's own toggles. When power stops without such a toggle, after a restart and
+> after `send_command`, the switch shows "unknown". A press on the socket while nothing
+> draws power goes unseen, so the switch can show "off" while the output is live. Never
+> use it to decide whether a socket is safe to touch.
 >
-> In that situation, switching off does nothing, and switching on toggles the output once,
-> which can switch a live output off. You then get an error that the state is unknown.
+> While the state is unknown, switching off sends nothing and gives an error, and
+> switching on toggles the output once, which can switch a live output off. If no power
+> appears, you then get an error that the state is unknown.
 
 - The socket only has a *toggle* command. The integration checks the readings before
   and after each toggle, and reports an error if it cannot confirm the result.
@@ -70,6 +74,10 @@ as an AC meter (device type `01`). Findings on the `S1BP_BLE`:
 | `ff551101320000000000` (enter) | Next page |
 | `ff551101310000000007` (setup) | M button |
 | `ff551101110000000067`, `ff551101120000000060` | Only wake the screen |
+
+Reports do not contain the output state: only the measured values change when it
+switches, voltage is measured before the relay, the runtime keeps counting while the
+output is off, and the socket does not answer a toggle.
 
 The energy counter counts in steps of 10 Wh. Reports end in a checksum that does not
 follow the usual Atorch algorithm, so reports are checked for plausible values instead.
