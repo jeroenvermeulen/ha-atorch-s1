@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+import custom_components.atorch_s1.coordinator  # noqa: F401 - patched by name below
 
 P = "custom_components.atorch_s1.coordinator."
 ON = bytes.fromhex(
