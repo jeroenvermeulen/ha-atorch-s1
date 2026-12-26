@@ -6,6 +6,8 @@ Local control and energy monitoring for the **Bluetooth** version of the Atorch 
 metering socket. No cloud, no app and no extra hardware beyond a Bluetooth adapter
 (an ESPHome Bluetooth proxy with active connections should also work, but is untested).
 
+<img src="https://ae-pic-a1.aliexpress-media.com/kf/S2848faf203994c8588174bc03e38882bp.jpg" alt="Front and back of the Atorch S1 metering socket" width="400">
+
 ## Supported devices
 
 | Bluetooth name | Status |
