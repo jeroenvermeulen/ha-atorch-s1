@@ -1,6 +1,6 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to AI Agents when working with code in this repository.
 
 Home Assistant custom integration (`atorch_s1`) for the Bluetooth version of the Atorch S1 metering socket. Distributed through HACS / the Home Assistant Marketplace; there is no build step.
 
