@@ -9,6 +9,8 @@ MAGIC = b"\xff\x55"
 # Compare the energy sensor with the socket's display before relying on it.
 ENERGY_WH_PER_COUNT = 10
 FRAME_LENGTHS = {0x01: 36, 0x02: 8}  # report, reply
+MAX_POWER = 8000  # W, above what the socket can carry
+ENERGY_CONFIRMATIONS = 3  # reports in a row before an unexpected energy is believed
 
 
 @dataclass(frozen=True)
@@ -36,7 +38,7 @@ class Reading:
             80 <= self.voltage <= 300
             and 45 <= self.frequency <= 65
             and self.current <= 30
-            and self.power <= 8000
+            and self.power <= MAX_POWER
             and self.power_factor <= 1.0
         )
 
@@ -73,6 +75,46 @@ def decode(frame: bytes) -> Reading | None:
     # Some Atorch models send a non-standard checksum, so a frame that fails
     # it is still accepted when every value is plausible.
     return reading if checksum_ok(frame) or reading.plausible else None
+
+
+class EnergyGuard:
+    """Hold back energy values that do not follow from the previous report.
+
+    The checksum cannot be relied on, and one wrong value would permanently
+    distort the energy statistics. A real change, such as a counter reset, is
+    accepted once several reports in a row agree. So is the first value.
+    """
+
+    def __init__(self) -> None:
+        """Initialise without a known value."""
+        self._accepted: tuple[float, float] | None = None
+        self._candidate: tuple[float, float] | None = None
+        self._count = 0
+
+    @staticmethod
+    def _follows(
+        previous: tuple[float, float] | None, energy: float, now: float
+    ) -> bool:
+        """Return whether the counter can have moved from previous to energy."""
+        if previous is None:
+            return False
+        old, when = previous
+        # Two counts of slack, for rounding and for reports arriving in bursts.
+        limit = MAX_POWER * (now - when) / 3600 + 2 * ENERGY_WH_PER_COUNT
+        return 0 <= energy - old <= limit
+
+    def accept(self, energy: float, now: float) -> bool:
+        """Return whether to trust this energy (Wh) received at now (seconds)."""
+        if not self._follows(self._accepted, energy, now):
+            follows = self._follows(self._candidate, energy, now)
+            self._count = self._count + 1 if follows else 1
+            self._candidate = (energy, now)
+            if self._count < ENERGY_CONFIRMATIONS:
+                return False
+        self._accepted = (energy, now)
+        self._candidate = None
+        self._count = 0
+        return True
 
 
 class FrameAssembler:

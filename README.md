@@ -41,6 +41,9 @@ services**, uninstall it in the Marketplace and restart.
 > The switch state is derived from the measured power. If the connected device draws
 > nothing, the switch shows "off" even when the output is live. Never use it to decide
 > whether a socket is safe to touch.
+>
+> In that situation, switching off does nothing, and switching on toggles the output once,
+> which can switch a live output off. You then get an error that the state is unknown.
 
 - The socket only has a *toggle* command. The integration checks the readings before
   and after each toggle, and reports an error if it cannot confirm the result.
@@ -68,6 +71,8 @@ as an AC meter (device type `01`). Findings on the `S1BP_BLE`:
 
 The energy counter counts in steps of 10 Wh. Reports end in a checksum that does not
 follow the usual Atorch algorithm, so reports are checked for plausible values instead.
+An unexpected energy value, such as after a counter reset, is only used once three reports
+in a row agree.
 If you know the algorithm, please open an issue.
 
 ## Problems

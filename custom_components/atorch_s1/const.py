@@ -10,6 +10,6 @@ COMMAND_UUIDS = {
 }
 
 CMD_TOGGLE = 0x33  # short press of [+]: switches the output, also in standby
-TOGGLE_ATTEMPTS = 3  # odd, so an unconfirmed toggle never ends up reversed
+OFF_ATTEMPTS = 3  # only repeated while measured power proves the output is on
 FRESH_TIMEOUT = 4  # seconds to wait for a new report before switching
 CONFIRM_TIMEOUT = 6  # seconds to wait for the reports to show the change

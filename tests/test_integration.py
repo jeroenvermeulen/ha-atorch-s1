@@ -3,7 +3,12 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.config_entries import SOURCE_BLUETOOTH, ConfigEntryState
-from custom_components.atorch_s1.protocol import FrameAssembler, decode, checksum_ok
+from custom_components.atorch_s1.protocol import (
+    EnergyGuard,
+    FrameAssembler,
+    checksum_ok,
+    decode,
+)
 from custom_components.atorch_s1.diagnostics import async_get_config_entry_diagnostics
 
 F = [
@@ -49,6 +54,44 @@ def test_fragments(n):
     for i in range(0, len(s), n):
         out += a.feed(s[i : i + n])
     assert out == F or (n in (7, 20, 36) and out)
+
+
+def _guard(energy=5000):
+    guard = EnergyGuard()
+    assert [guard.accept(energy, t) for t in range(3)] == [False, False, True]
+    return guard
+
+
+def test_energy_normal_and_after_gap():
+    guard = _guard()
+    assert guard.accept(5010, 3)
+    assert not guard.accept(7000, 4)  # 2 kWh in a second
+    assert guard.accept(7000, 3603)  # but fine after an hour out of range
+
+
+@pytest.mark.parametrize("wrong", [0, 4990, 900000])
+def test_energy_single_wrong_value(wrong):
+    guard = _guard()
+    assert not guard.accept(wrong, 3)
+    assert guard.accept(5000, 4)
+    assert not guard.accept(wrong, 5)  # earlier wrong value is forgotten
+    assert not guard.accept(wrong, 6)
+
+
+def test_energy_differing_wrong_values():
+    guard = _guard()
+    assert not any(guard.accept(e, 3 + i) for i, e in enumerate((900000, 0, 70000, 10)))
+    assert guard.accept(5000, 7)
+
+
+def test_energy_reset():
+    guard = _guard()
+    assert [guard.accept(e, 3 + i) for i, e in enumerate((0, 0, 10, 10))] == [
+        False,
+        False,
+        True,
+        True,
+    ]
 
 
 async def test_flow_and_sensors(hass):
@@ -97,12 +140,19 @@ async def test_flow_and_sensors(hass):
         assert entry.state is ConfigEntryState.LOADED
         assert hass.states.get("sensor.atorch_s1_power").state == "unavailable"
         await asyncio.sleep(0.05)
-        cbs["n"](char, bytearray(F[2][:20]))
-        cbs["n"](char, bytearray(F[2][20:]))
+        for _ in range(3):  # the first energy value needs three equal reports
+            assert hass.states.get("sensor.atorch_s1_power").state == "unavailable"
+            cbs["n"](char, bytearray(F[2][:20]))
+            cbs["n"](char, bytearray(F[2][20:]))
         await hass.async_block_till_done()
         assert hass.states.get("sensor.atorch_s1_voltage").state == "230.3"
         d = await async_get_config_entry_diagnostics(hass, entry)
-        assert d["frames"][0]["accepted"]
+        assert [f["accepted"] for f in d["frames"]] == [False, False, True]
+        spike = bytearray(F[2])
+        spike[0x0E] = 0x10
+        cbs["n"](char, spike)
+        await hass.async_block_till_done()
+        assert float(hass.states.get("sensor.atorch_s1_energy").state) == 0
         assert not sent
 
         def call(data):

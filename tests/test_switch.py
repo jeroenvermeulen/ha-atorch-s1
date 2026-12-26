@@ -76,7 +76,7 @@ async def sim(hass):
         assert await hass.config_entries.async_setup(e.entry_id)
         await asyncio.sleep(0.05)
         t = asyncio.create_task(reports())
-        await asyncio.sleep(0.06)
+        await asyncio.sleep(0.15)
         s.do = lambda w: hass.services.async_call(
             "switch", "turn_" + w, {"entity_id": E_}, blocking=True
         )
@@ -131,9 +131,34 @@ async def test_no_load(hass, sim):
     sim.load = False
     sim.on = False
     await asyncio.sleep(0.05)
-    with pytest.raises(HomeAssistantError, match="draws power"):
+    with pytest.raises(HomeAssistantError, match="state is unknown"):
         await sim.do("on")
-    assert len(sim.sent) == 3 and sim.on
+    assert len(sim.sent) == 1 and sim.on
+
+
+async def test_slow_starting_load_not_cycled(hass, sim):
+    sim.on = sim.load = False
+    await asyncio.sleep(0.05)
+    hass.loop.call_later(0.4, lambda: setattr(sim, "load", True))
+    with pytest.raises(HomeAssistantError, match="state is unknown"):
+        await sim.do("on")
+    await asyncio.sleep(0.2)
+    assert len(sim.sent) == 1 and sim.on
+    assert hass.states.get(E_).state == "on"
+
+
+async def test_off_gives_up_while_power_is_drawn(hass, sim):
+    sim.drop = 99
+    with pytest.raises(HomeAssistantError, match="is off"):
+        await sim.do("off")
+    assert len(sim.sent) == 3
+
+
+async def test_off_without_load_sends_nothing(hass, sim):
+    sim.load = False
+    await asyncio.sleep(0.05)
+    await sim.do("off")
+    assert not sim.sent
 
 
 async def test_parallel(hass, sim):

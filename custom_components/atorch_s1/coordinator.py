@@ -32,9 +32,16 @@ from .const import (
     FRESH_TIMEOUT,
     MAX_BACKOFF,
     NOTIFY_UUID,
-    TOGGLE_ATTEMPTS,
+    OFF_ATTEMPTS,
 )
-from .protocol import FrameAssembler, Reading, build_command, checksum_ok, decode
+from .protocol import (
+    EnergyGuard,
+    FrameAssembler,
+    Reading,
+    build_command,
+    checksum_ok,
+    decode,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -63,6 +70,7 @@ class AtorchCoordinator(DataUpdateCoordinator[Reading]):
         self.frames: deque[dict[str, Any]] = deque(maxlen=30)
         self.commands: deque[dict[str, Any]] = deque(maxlen=30)
         self._assembler = FrameAssembler()
+        self._energy_guard = EnergyGuard()
         self._last_report = 0.0
         self._client: BleakClient | None = None
         self._command_lock = asyncio.Lock()
@@ -188,13 +196,25 @@ class AtorchCoordinator(DataUpdateCoordinator[Reading]):
                 )
             if reading.output_on is on:
                 return
-            for _ in range(TOGGLE_ATTEMPTS):
+            if on:
+                # Without load, "off" may be wrong and the output already live. So
+                # toggle only once: repeating could switch it off or power-cycle it.
                 await self._async_write(build_command(CMD_TOGGLE))
-                if await self._async_confirm(on):
+                if await self._async_confirm(True):
                     return
+                raise HomeAssistantError(
+                    "Toggled the Atorch S1 once, but no power is measured, so its "
+                    "state is unknown. Check the socket: switching on again toggles "
+                    "it again"
+                )
+            for _ in range(OFF_ATTEMPTS):
+                await self._async_write(build_command(CMD_TOGGLE))
+                if await self._async_confirm(False):
+                    return
+                if not self.data.output_on:
+                    break  # no longer proven to be on, so do not toggle again
             raise HomeAssistantError(
-                f"Could not confirm that the Atorch S1 is {'on' if on else 'off'}. "
-                "Check the socket, and that the plugged-in device draws power"
+                "Could not confirm that the Atorch S1 is off. Check the socket"
             )
 
     async def async_send(self, payload: bytes, characteristic: str) -> dict[str, Any]:
@@ -219,7 +239,10 @@ class AtorchCoordinator(DataUpdateCoordinator[Reading]):
         if self._received is not None:
             self._received.append(data.hex())
         for frame in self._assembler.feed(bytes(data)):
+            now = time.monotonic()
             reading = decode(frame)
+            if reading and not self._energy_guard.accept(reading.energy, now):
+                reading = None
             self.frames.append(
                 {
                     "hex": frame.hex(),
@@ -228,6 +251,6 @@ class AtorchCoordinator(DataUpdateCoordinator[Reading]):
                 }
             )
             if reading is not None:
-                self._last_report = time.monotonic()
+                self._last_report = now
                 self.async_set_updated_data(reading)
                 self._new_reading.set()
